@@ -103,6 +103,14 @@ def calculate(order_data,stock_data,mapping_df,delivery,today):
                 sales.append([0,int(today.strftime('%Y%m%d')),int(delivery.strftime('%Y%m%d')),86100000,ship,code,qty,float(price),float(amount),int(amount/10),lot,None])
         return results,sales,updates,raw,stockrows
 
+def order_preview(results,raw,delivery,today):
+    preview=[]
+    for r in results:
+        source=raw[r['발주서 행']-1]
+        price=number(source[19]); qty=r['납품예정수량(EA)']; amount=price*qty if price is not None else None
+        preview.append([r['납품상태'],r['미납 사유'],r['발주수량(EA)'],r['미납수량(EA)'],0,int(today.strftime('%Y%m%d')),int(delivery.strftime('%Y%m%d')),86100000,CENTERS.get(r['배송센터']),r['상품코드'],qty,float(price) if price is not None else None,float(amount) if amount is not None else None,int(amount/10) if amount is not None else None,r['LOT'],''])
+    return pd.DataFrame(preview,columns=['납품상태','미납 사유','발주수량(EA)','미납수량(EA)']+HEADERS)
+
 def export_sales(sales):
     w=openpyxl.Workbook(); s=w.active; s.title='Sheet1'; s.append(HEADERS)
     for r in sales: s.append(r)
@@ -192,7 +200,10 @@ def main():
             st.download_button('올리브영 2차 발주서 완성본 다운로드',output,f'올리브영_납품회신_{delivery:%Y%m%d}.xlsx')
         except Exception as e: st.error(str(e))
     elif not reply: st.info('2차 발주서를 업로드하면 완성본을 생성합니다.')
-    st.subheader('03. 최종 수주파일'); st.dataframe(pd.DataFrame(sales,columns=HEADERS),hide_index=True,use_container_width=True)
+    st.subheader('03. 최종 수주파일')
+    preview=order_preview(results,raw,delivery,today)
+    st.caption('화면에는 전체 발주 품목을 표시합니다. 부분납품 및 미납은 빨간색으로 표시되며, 다운로드 파일에는 실제 납품수량이 있는 품목만 포함됩니다.')
+    st.dataframe(preview.style.apply(lambda row: ['color: #c62828' if row['납품상태'] in ('부분납품','미납') else '' for _ in row],axis=1),hide_index=True,use_container_width=True)
     st.download_button('최종 수주파일 다운로드',export_sales(sales),f'올리브영_수주_{delivery:%Y%m%d}.xlsx',disabled=bool(blocked or not sales or not reply_ok),mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     st.caption('재고 배정은 업로드된 파일 내에서만 차감되며 원본 재고 또는 외부 시스템은 수정하지 않습니다. 회신파일은 2차 발주서 원본 양식에 수량과 유통기한만 반영합니다.')
 if __name__=='__main__': main()
